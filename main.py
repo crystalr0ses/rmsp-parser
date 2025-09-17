@@ -35,19 +35,20 @@ okved_codes = [
 
 subject_category = ['1', '2']
 
-path_to_csv = 'C:/vsc/py/parsing/data/fond2025.csv'
-path_to_cs2024 = 'C:/vsc/py/parsing/data/complex_services_2024.csv'
-path_to_cs2025 = 'C:/vsc/py/parsing/data/complex_services_2025.csv'
+curdir = os.path.dirname(__file__)
+path_to_csv = os.path.join(curdir, 'data', 'fond2025.csv')
+path_to_cs2024 = os.path.join(curdir, 'data','complex_services_2024.csv')
+path_to_cs2025 = os.path.join(curdir, 'data','complex_services_2025.csv')
 
 class Company:
-    def __init__(self, inn, company_name, subject_category, regioncode, token):
+    def __init__(self, inn:str, company_name:str, subject_category:str, regioncode:str, token:str):
         self.inn = inn
         self.company_name = company_name
         self.subject_category = subject_category
         self.regioncode = regioncode
         self.token = token
 
-def okved_codes_scan(codes):
+def okved_codes_scan(codes:list):
     '''
     проверка на подакцизную деятельность
     args:
@@ -79,7 +80,7 @@ def pdf_parsing(reader):
             res.append(x)
     return okved_codes_scan(res)
 
-def req_to_rmsp(inn):
+def req_to_rmsp(inn:str):
     company_data = 0
     if data := get_json(inn):
         # print(data)
@@ -104,7 +105,7 @@ def get_pdf(token:str):
             return fdst.name
     return 'результатов поиска нет'
 
-def get_json(inn:int):
+def get_json(inn:str):
     '''
         получить JSON-файл с rmsp.nalog.ru\n
         args:
@@ -117,7 +118,7 @@ def get_json(inn:int):
         return req.json()['data'][0]
     return None
     
-def look_for_complex_services(path_to_csv, inn):
+def look_for_complex_services(path_to_csv:str, inn:str):
     '''
         поиск совпадений по ИНН в csv-файлах\n
         args:
@@ -135,24 +136,24 @@ def look_for_complex_services(path_to_csv, inn):
 arr = []
 setOfInn = {}
 start = datetime.datetime.now()
-df = pd.read_csv(path_to_csv, nrows=200).to_dict('records')
+df = pd.read_csv(path_to_csv, nrows=5).to_dict('records')
 
 for i, person in enumerate(df):
     if not math.isnan(person['ИНН клиента']):
         setOfInn[i] = int(person['ИНН клиента'])
 
-for inn in setOfInn:
+for inn in setOfInn.values():
     company_data = req_to_rmsp(str(inn))
     arr.append(company_data)
 
-if not os.path.exists('./py/parsing/data/result.csv'):
-    with open('./py/parsing/data/result.csv', 'x', encoding='utf-8') as f:
+if not os.path.exists(os.path.join(curdir, 'data', 'result.csv')):
+    with open(os.path.join(curdir, 'data', 'result.csv'), 'x', encoding='utf-8') as f:
         f.write("ИНН,получатель КУ 2024/2025,имеется подакцизная деятельность\n")
         # f.write("ФИО,получатель КУ 2024/2025,имеется подакцизная деятельность\n")
 
-f = open('./py/parsing/data/result.csv', 'a+', encoding='utf-8')
+f = open(os.path.join(curdir, 'data', 'result.csv'), 'a+', encoding='utf-8')
 
-res = pd.read_csv('./py/parsing/data/result.csv').to_dict('split')
+res = pd.read_csv(os.path.join(curdir, 'data', 'result.csv')).to_dict('split')
 
 for company in arr:
     if type(company) is str:
@@ -167,7 +168,8 @@ for company in arr:
         continue
     pdf_data = get_pdf(company.token)
     reader = PdfReader(pdf_data)
-    CSresult = look_for_complex_services(path_to_cs2024, company.inn) and look_for_complex_services(path_to_cs2025, company.inn)
+    CSresult = look_for_complex_services(path_to_cs2024, company.inn) \
+        and look_for_complex_services(path_to_cs2025, company.inn)
     CSresult = 'нет' if CSresult['result'] else CSresult['reason']
     okvedResult = pdf_parsing(reader)
     okvedResult = 'нет' if okvedResult['result'] else okvedResult['reason']
