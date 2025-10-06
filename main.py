@@ -39,17 +39,15 @@ okved_codes = [
     "47.81", "47.81.1", "47.81.2"
 ]
 
-subject_category = ['1', '2']
-
 curdir = os.path.dirname(__file__)
-PATH_TO_CSV = os.path.join(curdir, 'data', 'fond2025.csv')
+PATH_TO_CSV = os.path.join(curdir, 'data', 'data_main.csv')
 PATH_TO_CS2024 = os.path.join(curdir, 'data','complex_services_2024.csv')
 PATH_TO_CS2025 = os.path.join(curdir, 'data','complex_services_2025.csv')
-RSMP_URL = 'https://rmsp.nalog.ru'
-EGRUL_URL = 'https://egrul.nalog.ru'
+RSMP_URL = 'https://rmsp.nalog.ru/'
+EGRUL_URL = 'https://egrul.nalog.ru/'
 PB_URL = 'https://pb.nalog.ru/'
 
-BITRIX_URL = "https://xn--j1ab.xn--l1agf.xn--p1ai"
+BITRIX_URL = "https://xn--j1ab.xn--l1agf.xn--p1ai/"
 LOGIN = "ko.garlyupina@fond174.pro"
 PASSWORD = "ulk5aRtytcEC"
 
@@ -57,7 +55,7 @@ chrome_options = webdriver.ChromeOptions()
 chrome_options.add_argument("--log-level=3")
 
 class UL:
-    def __init__(self, inn:str, name:str, category, regioncode, cs_reciever_y1, cs_reciever_y2, regApart, debt, FZ):
+    def __init__(self, inn:str, name:str, category, regioncode, cs_reciever_y1, cs_reciever_y2, regApart, debt, FZ, score, CP):
         self.inn = inn
         self.name = name
         self.category = category
@@ -67,6 +65,8 @@ class UL:
         self.regApart = regApart
         self.debt = debt
         self.FZ = FZ
+        self.score = score
+        self.regOnCP = CP
 
     def __iter__(self):
         yield self.inn
@@ -78,9 +78,11 @@ class UL:
         yield self.regApart
         yield self.debt
         yield self.FZ
+        yield self.score
+        yield self.regOnCP
 
 class IP:
-    def __init__(self, inn:str, name:str, category, regioncode, cs_reciever_y1, cs_reciever_y2, debt, FZ):
+    def __init__(self, inn:str, name:str, category, regioncode, cs_reciever_y1, cs_reciever_y2, debt, FZ, score, CP):
         self.inn = inn
         self.name = name
         self.category = category
@@ -90,6 +92,8 @@ class IP:
         self.filler = ''
         self.debt = debt
         self.FZ = FZ
+        self.score = score
+        self.regOnCP = CP
 
     def __iter__(self):
         yield self.inn
@@ -101,12 +105,95 @@ class IP:
         yield self.filler
         yield self.debt
         yield self.FZ
+        yield self.score
+        yield self.regOnCP
+
+def get_scoring(session, companyUrl, formData):
+    regex_for_id = r'name="id"[^>]*value="([^"]*)"'
+    regex_for_reg = r'(?:<span data-registered="(.)">)'
+    res = session.get(BITRIX_URL + companyUrl)
+
+    entityId = companyUrl.split('/')[-2]
+
+    subjectRegInFlat = ''
+    if formData['regApart']:
+        if formData['regApart'] == 'да':
+            subjectRegInFlat = '5009'
+        else:
+            subjectRegInFlat = '5010'
+    subjectDebts = '5011' if formData['debt'] == 'да' else '5012'
+    subjectFakeData = '5019' if formData['FZ'] == 'да' else '5020'
+    
+    sessid = re.search('\'bitrix_sessid\':\'([^\']+)\'', res.text)
+    if sessid:
+        sessid = sessid.group(1)
+    
+    response = session.post('https://xn--j1ab.xn--l1agf.xn--p1ai/score/?IFRAME=Y&IFRAME_TYPE=SIDE_SLIDER', data={
+        'arParams[ENTITY_ID]': entityId,
+        'arParams[CACHE_TYPE]': 'A',
+        'arParams[~ENTITY_ID]': entityId,
+        'arParams[~CACHE_TYPE]': 'A',
+    })
+
+    id = re.search(regex_for_id, response.text)
+    if id:
+        id = id.group(1)
+    
+    registered = re.search(regex_for_reg, res.text)
+    if registered:
+        if registered.group(1) == 'N':
+            registered = 'нет'
+        else: 
+            registered = 'да'
+
+    prescoring_data_ip = {
+        'sending_invite': 'N',
+        'stage': 'prescoring',
+        'sessid': sessid,
+        'arParams[ENTITY_ID]': entityId,
+        'arParams[CACHE_TYPE]': 'A',
+        'arParams[~ENTITY_ID]': entityId,
+        'arParams[~CACHE_TYPE]': 'A',
+        'id': id,
+        'back_url': '',
+        'bpriact_SUBJECT_DEBTS': subjectDebts,
+        'bpriact_SUBJECT_FAKE_DATA': subjectFakeData,
+    }
+
+    prescoring_data_ul = {
+        'sending_invite': 'N',
+        'stage': 'prescoring',
+        'sessid': sessid,
+        'arParams[ENTITY_ID]': entityId,
+        'arParams[CACHE_TYPE]': 'A',
+        'arParams[~ENTITY_ID]': entityId,
+        'arParams[~CACHE_TYPE]': 'A',
+        'id': id,
+        'back_url': '',
+        'bpriact_SUBJECT_REG_IN_FLAT': subjectRegInFlat,
+        'bpriact_SUBJECT_DEBTS': subjectDebts,
+        'bpriact_SUBJECT_FAKE_DATA': subjectFakeData,
+    }
+
+    session.post('https://xn--j1ab.xn--l1agf.xn--p1ai/api/scoring/access/unlock/' + entityId, data={'sessid': sessid})
+    if formData['regApart']:
+        session.post('https://xn--j1ab.xn--l1agf.xn--p1ai/score/?IFRAME=Y&IFRAME_TYPE=SIDE_SLIDER', data=prescoring_data_ul)
+    else:
+        session.post('https://xn--j1ab.xn--l1agf.xn--p1ai/score/?IFRAME=Y&IFRAME_TYPE=SIDE_SLIDER', data=prescoring_data_ip)
+
+    time.sleep(2)
+
+    regex = '<.*>([0-9]+)'
+    res = session.get('https://xn--j1ab.xn--l1agf.xn--p1ai/api/company/details/' + entityId + '/scoreBlock/?sessid=' + sessid)
+    score = re.search(regex, res.text)
+    if score:
+        return (score[1], registered)
 
 def get_company_urls(inns):
     driver = webdriver.Chrome(options=chrome_options)
     driver.get(BITRIX_URL)  
 
-    time.sleep(1.5)
+    time.sleep(1)
 
     login_input = driver.find_element(By.NAME, "USER_LOGIN")
     login_input.clear()
@@ -127,34 +214,27 @@ def get_company_urls(inns):
     driver.implicitly_wait(10)
 
     results = {}
-    wait = WebDriverWait(driver, timeout=60)
+    wait = WebDriverWait(driver, timeout=90)
 
-    for inn in inns:
+    for inn in map(str, inns):
         search_input = driver.find_element(By.CSS_SELECTOR, ".main-ui-filter-search input")
         search_input.clear()
         search_input.send_keys(str(inn))
         search_input.send_keys(Keys.ENTER)
         
+        wait.until(lambda d: d.find_element(By.ID, 'company_list_table').get_attribute('class') != 'main-grid-table main-grid-table-fade')
+        rows = driver.find_elements(By.XPATH, '/html/body/table/tbody/tr[2]/td/table/tbody/tr[1]/td[2]/table/tbody/tr[2]/td/div/div[2]/div/div[2]/div[3]/div/form/div[2]/div[1]/div[6]/table/tbody/tr')
 
-        try:
-            wait.until(lambda d: d.find_element(By.ID, 'company_list_table').get_attribute('class') != 'main-grid-table main-grid-table-fade')
-            rows = len(driver.find_elements(By.XPATH, '/html/body/table/tbody/tr[2]/td/table/tbody/tr[1]/td[2]/table/tbody/tr[2]/td/div/div[2]/div/div[2]/div[3]/div/form/div[2]/div[1]/div[6]/table/tbody/tr[2]'))
-            cols = len(driver.find_elements(By.XPATH, '/html/body/table/tbody/tr[2]/td/table/tbody/tr[1]/td[2]/table/tbody/tr[2]/td/div/div[2]/div/div[2]/div[3]/div/form/div[1]/div[1]/div[6]/table/tbody/tr[2]/td')) 
-
-            for i in range(2, rows):
-                value = driver.find_element(By.XPATH, f'/html/body/table/tbody/tr[2]/td/table/tbody/tr[1]/td[2]/table/tbody/tr[2]/td/div/div[2]/div/div[2]/div[3]/div/form/div[1]/div[1]/div[6]/table/tbody/tr[{i}]/td[10]/span')
-                print(value)
-                    
-
-            url = driver.find_element(By.CSS_SELECTOR, '.crm-client-title-wrapper [href]').get_attribute('href')
-            if url:
-                results[inn] = url.strip('https://xn--j1ab.xn--l1agf.xn--p1ai')
-        except (NoSuchElementException, TimeoutException):
-            results[inn] = ''
+        for i in range(1, len(rows)):
+            values = rows[i].text.split('\n')
+            if len(values) > 1:
+                if values[7] == inn or values[8] == inn:
+                    results[inn] = 'crm/company/details/' + values[0] + '/'
+            else:
+                results[inn] = ''
         print('finished ' + str(inn))
     driver.quit()
     return results
-
 
 def rate_limit(response):
     print(response.status_code, 'waiting 1min')
@@ -175,17 +255,17 @@ def okved_codes_scan(codes:list):
             return {'result': False, 'reason': 'найдена подакцизная деятельность'}
     return {'result': True}
 
-def request_to_pb(inn:str):
+def request_to_pb(session, inn:str):
     time.sleep(3)
 
-    res = s.post('https://pb.nalog.ru/search-proc.json', 
+    res = session.post('https://pb.nalog.ru/search-proc.json', 
                     data={
                         'mode': 'search-all', 
                         'queryAll': inn
                     })
     while res.status_code == 400:
         rate_limit(res)
-        res = s.post('https://pb.nalog.ru/search-proc.json', 
+        res = session.post('https://pb.nalog.ru/search-proc.json', 
                 data={
                     'mode': 'search-all', 
                     'queryAll': inn
@@ -194,14 +274,14 @@ def request_to_pb(inn:str):
 
     time.sleep(3)
 
-    res = s.post('https://pb.nalog.ru/search-proc.json',
+    res = session.post('https://pb.nalog.ru/search-proc.json',
                  data={
                     'id': id,
                     'method': 'get-response'
                  })
     while res.status_code == 400:
         rate_limit(res)
-        res = s.post('https://pb.nalog.ru/search-proc.json',
+        res = session.post('https://pb.nalog.ru/search-proc.json',
                  data={
                     'id': id,
                     'method': 'get-response'
@@ -214,7 +294,7 @@ def request_to_pb(inn:str):
         return 'данные не найдены'
     
     time.sleep(3)
-    res = s.post('https://pb.nalog.ru/company-proc.json', 
+    res = session.post('https://pb.nalog.ru/company-proc.json', 
                 data={
                     'token': token,
                     'method': 'get-request'
@@ -223,7 +303,7 @@ def request_to_pb(inn:str):
     while res.status_code == 400:
         rate_limit(res)
 
-        res = s.post('https://pb.nalog.ru/company-proc.json', 
+        res = session.post('https://pb.nalog.ru/company-proc.json', 
                  data={
                      'token': token,
                      'method': 'get-request'
@@ -233,7 +313,7 @@ def request_to_pb(inn:str):
     
     time.sleep(3)
 
-    res = s.post('https://pb.nalog.ru/company-proc.json', 
+    res = session.post('https://pb.nalog.ru/company-proc.json', 
                  data={
                      'token': token,
                      'id': id,
@@ -241,7 +321,7 @@ def request_to_pb(inn:str):
                  })
     while res.status_code == 400:
         rate_limit(res)
-        res = s.post('https://pb.nalog.ru/company-proc.json', 
+        res = session.post('https://pb.nalog.ru/company-proc.json', 
                  data={
                      'token': token,
                      'id': id,
@@ -267,29 +347,29 @@ def okved_parser(reader):
     for pageNum in range(len(reader.pages)):
         page = reader.pages[pageNum]
         # print(page.extract_text())
-        _tmp = re.findall(r'(?<!\d)(?:\d{2}(?:\.\d{1,2}){1,3})(?=\s|$|[^\d.])', page.extract_text())
+        _tmp = re.findall(r'(?<!\d)(?:\d{2}(?:\.\d{1,2}){1,3})(?=\session|$|[^\d.])', page.extract_text())
         for x in _tmp:
             res.append(x)
     print(res)
     return okved_codes_scan(res)
 
-def req_to_egrul(inn:str):
-    time.sleep(1)
-    s.get(EGRUL_URL)
+# def req_to_egrul(inn:str):
+#     time.sleep(1)
+#     session.get(EGRUL_URL)
     
-    time.sleep(1)
-    res = s.post(EGRUL_URL, data={'query':inn, 'region': 74}, cookies=s.cookies)
-    if res.json()['t']:
-        token = res.json()['t']
+#     time.sleep(1)
+#     res = session.post(EGRUL_URL, data={'query':inn, 'region': 74}, cookies=session.cookies)
+#     if res.json()['t']:
+#         token = res.json()['t']
     
-    time.sleep(1)
-    res = s.get(EGRUL_URL + '/search-result/' + token, cookies=res.cookies)
-    if res.json()['rows']:
-        token = res.json()['rows'][0]['t']
+#     time.sleep(1)
+#     res = session.get(EGRUL_URL + '/search-result/' + token, cookies=res.cookies)
+#     if res.json()['rows']:
+#         token = res.json()['rows'][0]['t']
 
-    time.sleep(1)
-    s.get(EGRUL_URL + '/vyp-request/' + token, cookies=s.cookies)
-    return get_pdf(EGRUL_URL + '/vyp-download/', token=token)
+#     time.sleep(1)
+#     session.get(EGRUL_URL + '/vyp-request/' + token, cookies=session.cookies)
+#     return get_pdf(EGRUL_URL + '/vyp-download/', token=token)
 
 def req_to_rmsp(inn:str):
     req = requests.request('POST', 'https://rmsp.nalog.ru/search-proc.json', data={'query': inn})
@@ -302,20 +382,19 @@ def req_to_rmsp(inn:str):
         return ''
     return (subject_category, regioncode)
 
-def get_pdf(url:str, **kwargs):
+def get_pdf(url:str):
     '''
         получить имя PDF-файла\n
         :params url: ссылка на ресурс
         :params token: токен
         :return: имя PDF-файла
     '''
-    token = kwargs.get('token', None)
-    if token:
-        with urlopen(url + token.strip('token=')) as fsrc, NamedTemporaryFile(delete=False) as fdst:
+    try:
+        with urlopen(url) as fsrc, NamedTemporaryFile(delete=False) as fdst:
             copyfileobj(fsrc, fdst)
             return fdst.name
-    else:
-        raise FileNotFoundError
+    except FileNotFoundError:
+        return 'файла не существует'
     
 def look_for_complex_services(path_to_csv:str, inn:str):
     '''
@@ -332,92 +411,175 @@ def look_for_complex_services(path_to_csv:str, inn:str):
             return {'result': False, 'reason': 'отказ, получатель КУ'}
     return {'result': True}
 
-s = requests.Session()
-s.headers.update({'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:83.0) Gecko/20100101 Firefox/83.0'})
+bitrixSession = requests.Session()
+bitrixSession.headers.update({'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:83.0) Gecko/20100101 Firefox/83.0'})
+bitrixSession.get(BITRIX_URL, auth=(LOGIN, PASSWORD))
+
+pb_nalogSession = requests.Session()
 
 arr = []
 setOfInn = {}
 start = datetime.datetime.now()
-df = pd.read_csv(PATH_TO_CSV, nrows=30).to_dict('records')
+df = pd.read_csv(PATH_TO_CSV, nrows=50).to_dict('records')
 
 for i, person in enumerate(df):
-    if not math.isnan(person['ИНН клиента']):
-        setOfInn[i] = int(person['ИНН клиента'])
+    if not math.isnan(int(person['ИНН клиента'])):
+        setOfInn[i] = str(person['ИНН клиента']).split('.')[0]
 
 urls = get_company_urls(list(setOfInn.values()))
-print(urls)
 
-pass
 for inn in setOfInn.values():
-    r = request_to_pb(str(inn))
-    if r == 'данные не найдены':
-        arr.append(UL(inn, 'данные не найдены','', '', '' ,'' ,'' ,'' ,''))
-    else:
-        data:dict = r['vyp']
-        if len(str(inn)) == 10:
-            match (data['sulst_ex']):
-                case 10:
-                    state = 'действующая организация'
-                case 20:
-                    state = 'стадия ликвидации'
-                case 30:
-                    state = 'процесс банкротства'
-                case 40:
-                    state = 'процесс реорганизации'
-                case 50:
-                    state = 'деятельность прекращена'
-                case 60:
-                    state = 'процесс исключения'
-            company_name = data['НаимЮЛСокр']
-            if 'rsmpcategory' in data:
-                match (int(data['rsmpcategory'])):
-                    case 1:
-                        subject_category = 'микропредприятие'
-                    case 2:
-                        subject_category = 'малое предприятие'
-                    case 3:
-                        subject_category = 'среднее предприятие'
-            else:
-                subject_category = 'не субъект МСП'            
-            regioncode = data['КодНО'][:2]
-            cs_reciever_1y = 'нет' if look_for_complex_services(PATH_TO_CS2024, inn) else 'да'
-            cs_reciever_2y = 'нет' if look_for_complex_services(PATH_TO_CS2025, inn) else 'да'
-            regApart = 'да' if pdf_address_checker(data['АдресРФ']) else 'нет'
-            if 'totalarrearsum' in data and data['totalarrearsum'] > 50000:
-                debt = 'да'
-            else:
-                debt = 'нет'
-            FZ = 'нет' if bool(data['invalid']) else 'да'
-            arr.append(UL(inn, company_name, str(subject_category), regioncode, cs_reciever_1y, cs_reciever_2y, regApart, debt, FZ))
+    try:
+        r = request_to_pb(pb_nalogSession, inn)
+        
+        if r == 'данные не найдены':
+            arr.append(UL(inn, 'данных на pb.nalog нет','', '', '' ,'' ,'' ,'' ,'', '', ''))
         else:
-            liq = bool(data['pr_liq'])
-            company_name = ' '.join(['ИП', data['Фамилия'], data['Имя'], data['Отчество']])
-            if 'rsmpcategory' in data:
-                match (int(data['rsmpcategory'])):
-                    case 1:
-                        subject_category = 'микропредприятие'
-                    case 2:
-                        subject_category = 'малое предприятие'
-                    case 3:
-                        subject_category = 'среднее предприятие'
-            else:
-                subject_category = 'не субъект МСП'  
-            regioncode = data['КодНО'][:2]
-            # subject_category, regioncode = req_to_rmsp(inn)
-            cs_reciever_1y = 'нет' if look_for_complex_services(PATH_TO_CS2024, inn) else 'да'
-            cs_reciever_2y = 'нет' if look_for_complex_services(PATH_TO_CS2025, inn) else 'да'
-            FZ = 'да' if 'invalid' in data else 'нет'
-            arr.append(IP(inn, company_name, str(subject_category), regioncode, cs_reciever_1y, cs_reciever_2y, 'нет', FZ))
-    print('parsed ' + str(inn))
+            data = r['vyp']
+            
+            if len(str(inn)) == 10:
+                match (data['sulst_ex']):
+                    case 10:
+                        state = 'действующая организация'
+                    case 20:
+                        state = 'стадия ликвидации'
+                    case 30:
+                        state = 'процесс банкротства'
+                    case 40:
+                        state = 'процесс реорганизации'
+                    case 50:
+                        state = 'деятельность прекращена'
+                    case 60:
+                        state = 'процесс исключения'
 
-# print(egrul_pdf_parser(reader_awda))
+                company_name = data['НаимЮЛСокр']
+
+                if 'rsmpcategory' in data:
+                    match (int(data['rsmpcategory'])):
+                        case 1:
+                            subject_category = 'микропредприятие'
+                        case 2:
+                            subject_category = 'малое предприятие'
+                        case 3:
+                            subject_category = 'среднее предприятие'
+                        case _:
+                            subject_category = 'не субъект МСП'
+                else:
+                    subject_category = 'не субъект МСП'        
+
+                regioncode = data['КодНО'][:2]
+
+                cs_reciever_1y = 'нет' if look_for_complex_services(PATH_TO_CS2024, inn)['result'] else 'да'
+
+                cs_reciever_2y = 'нет' if look_for_complex_services(PATH_TO_CS2025, inn)['result'] else 'да'
+
+                regApart = 'да' if pdf_address_checker(data['АдресРФ']) else 'нет'
+
+                codes = okved_parser(
+                    PdfReader(
+                        get_pdf(
+                            f'{PB_URL}company.html/?{data['egrulurl']}'
+                        )
+                    )
+                )
+
+                if 'totalarrearsum' in data and data['totalarrearsum'] > 50000:
+                    debt = 'да'
+                else:
+                    debt = 'нет'
+
+                FZ = 'нет' if data['invalid'] == 0 else 'да'
+
+                formData = {
+                    'regApart': regApart,
+                    'debt': debt,
+                    'FZ': FZ,
+                }
+
+                CP = ''
+
+                if subject_category == 'не субъект МСП':
+                    score = 'отказ; не субъект МСП'
+                elif cs_reciever_1y == 'да' or cs_reciever_2y == 'да':
+                    score = 'отказ; получатель КУ прошлых двух лет'
+                elif state != 'действующая организация':
+                    score = 'отказ; недействующая организация'
+                elif not urls[inn]:
+                    score = 'нет данных на мсп'
+                elif not okved_codes_scan(codes):
+                    score = 'подакциз'
+                else:
+                    scoring = get_scoring(bitrixSession, urls[inn], formData)
+                    if scoring:
+                        score = scoring[0]
+                        CP = scoring[1]
+
+                arr.append(UL(inn, company_name, subject_category, regioncode, cs_reciever_1y, cs_reciever_2y, regApart, debt, FZ, score, CP))
+            elif len(str(inn)) == 12:
+                liq = bool(data['pr_liq'])
+                
+                company_name = ' '.join(['ИП', data['Фамилия'], data['Имя'], data['Отчество']])
+                
+                if 'rsmpcategory' in data:
+                    match (int(data['rsmpcategory'])):
+                        case 1:
+                            subject_category = 'микропредприятие'
+                        case 2:
+                            subject_category = 'малое предприятие'
+                        case 3:
+                            subject_category = 'среднее предприятие'
+                        case _:
+                            subject_category = 'не субъект МСП'
+                else:
+                    subject_category = 'не субъект МСП'  
+                
+                regioncode = data['КодНО'][:2]
+                
+                cs_reciever_1y = 'нет' if look_for_complex_services(PATH_TO_CS2024, inn)['result'] else 'да'
+                
+                cs_reciever_2y = 'нет' if look_for_complex_services(PATH_TO_CS2025, inn)['result'] else 'да'
+
+                debt = 'нет'
+                
+                FZ = 'да' if 'invalid' in data else 'нет'
+                
+                formData = {
+                    'regApart': '',
+                    'debt': debt,
+                    'FZ': FZ,
+                }
+
+                CP = ''
+                
+                if subject_category == 'не субъект МСП':
+                    score = 'не субъект МСП'
+                elif cs_reciever_1y == 'да' or cs_reciever_2y == 'да':
+                    score = 'получатель КУ прошлых двух лет'
+                elif liq:
+                    score = 'недействующая организация'
+                elif not urls[inn]:
+                    score = 'нет данных на мсп'
+                elif regioncode != '74':
+                    score = 'не Ч.О.'
+                elif not okved_codes_scan(codes):
+                    score = 'подакциз'
+                else:
+                    scoring = get_scoring(bitrixSession, urls[inn], formData)
+                    if scoring:
+                        score = scoring[0]
+                        CP = scoring[1]
+                
+                arr.append(IP(inn, company_name, subject_category, regioncode, cs_reciever_1y, cs_reciever_2y, debt, FZ, score, CP))
+            else:
+                arr.append(UL(inn, 'ошибка инн', '', '', '', '', '', '', '', '', ''))
+        print('parsed ' + str(inn))
+    except Exception as e:
+        print(f'{e} at {inn}')
+        continue
 
 if not os.path.exists(os.path.join(curdir, 'data', 'result.csv')):
     with open(os.path.join(curdir, 'data', 'result.csv'), 'x', encoding='utf-8') as f:
-        f.write("ИНН,название организации,регион,получатель КУ 2024,получатель КУ 2025,\
-                имеется подакцизная деятельность,субъект зарегистрирован в квартире,\
-                задолженность,органичения по 129-ФЗ\n")
-        # f.write("ФИО,получатель КУ 2024/2025,имеется подакцизная деятельность\n")
+        f.write("ИНН,название организации,тип предприятия,регион,получатель КУ 2024,получатель КУ 2025,субъект зарегистрирован в квартире,задолженность,органичения по 129-ФЗ,скоринг,зарегистрирован на ЦП\n")
 
 f = open(os.path.join(curdir, 'data', 'result.csv'), 'a+', encoding='utf-8')
 
