@@ -1,0 +1,44 @@
+import datetime
+from config import PATH_TO_CS2024, PATH_TO_CS2025
+from utils.check_data import *
+
+class IP():
+    def __init__(self, data, url):
+        self.inn = data.get('ИННФЛ', '')
+        self.url = url
+        self.ogrn = data.get('ОГРНИП', '')
+        self.name = ' '.join(['ИП', data.get('Фамилия', ''), data.get('Имя', ''), data.get('Отчество', '')])
+        liq = data.get('pr_liq', '')
+        if liq:
+            self.state = 'недействующая организация'
+        else:
+            self.state = 'действующая организация'
+        match (int(data.get('rsmpcategory', 0))):
+            case 1:
+                subject_category = 'микропредприятие'
+            case 2:
+                subject_category = 'малое предприятие'
+            case 3:
+                subject_category = 'среднее предприятие'
+            case _:
+                subject_category = 'не субъект МСП'
+        self.category = subject_category
+        self.regioncode = data.get('КодНО', '')[:2]
+        self.cs2024 = 'нет' if look_for_complex_services(PATH_TO_CS2024, self.inn) else 'да'
+        self.cs2025 = 'нет' if look_for_complex_services(PATH_TO_CS2025, self.inn) else 'да'
+        self.debt = 'нет'
+        self.fz = 'да' if data.get('invalid', 0) else 'нет'
+        self.score = 0
+        self.cp = ''
+    
+    def add_score(self, score, cp):
+        self.score = score
+        self.cp = cp
+        self.date = datetime.date.today()
+
+    def as_list(self):
+        return [
+            self.inn, self.ogrn, self.name, self.regioncode,
+            self.category, self.cs2024, self.cs2025,
+            self.debt, self.fz, self.score, self.cp, self.date
+        ]
