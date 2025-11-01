@@ -1,5 +1,5 @@
 import requests, time
-from config import PB_URL
+from src.config import PB_URL
 
 class PBClient:
     def __init__(self):
@@ -8,7 +8,7 @@ class PBClient:
     def get_company_data(self, inn: str):
         time.sleep(3)
 
-        res = self.session.post('https://pb.nalog.ru/search-proc.json', 
+        res = self.session.post(PB_URL + 'search-proc.json', 
                         data={
                             'mode': 'search-all', 
                             'queryAll': inn
@@ -18,7 +18,7 @@ class PBClient:
 
         time.sleep(3)
 
-        res = self.session.post('https://pb.nalog.ru/search-proc.json',
+        res = self.session.post(PB_URL + 'search-proc.json',
                     data={
                         'id': id,
                         'method': 'get-response'
@@ -32,7 +32,7 @@ class PBClient:
             return None
         
         time.sleep(3)
-        res = self.session.post('https://pb.nalog.ru/company-proc.json', 
+        res = self.session.post(PB_URL + 'company-proc.json', 
                     data={
                         'token': token,
                         'method': 'get-request'
@@ -42,7 +42,7 @@ class PBClient:
         
         time.sleep(3)
 
-        res = self.session.post('https://pb.nalog.ru/company-proc.json', 
+        res = self.session.post(PB_URL + 'company-proc.json', 
                     data={
                         'token': token,
                         'id': id,

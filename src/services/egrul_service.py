@@ -3,7 +3,7 @@ from tempfile import NamedTemporaryFile
 import time
 from urllib.request import urlopen
 import requests
-from config import EGRUL_URL
+from src.config import EGRUL_URL
 
 
 def get_egrul_pdf(inn):

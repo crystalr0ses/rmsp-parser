@@ -1,9 +1,12 @@
-from config import PATH_TO_CS2024, PATH_TO_CS2025
-from utils.check_data import *
+from src.utils.config_manager import load_config
+from src.utils.check_data import *
 import datetime
 
 class UL():
     def __init__(self, data, url):
+        cfg = load_config()
+        PATH_TO_CS_1Y = cfg.get("path_to_cs_1y", "")
+        PATH_TO_CS_2Y = cfg.get("path_to_cs_2y", "")
         self.inn = data.get('ИНН', '')
         self.url = url
         self.ogrn = data.get('ОГРН', '')
@@ -33,13 +36,15 @@ class UL():
                 subject_category = 'не субъект МСП'
         self.category = subject_category
         self.regioncode = data.get('КодНО', '')[:2]
-        self.cs2024 = 'нет' if look_for_complex_services(PATH_TO_CS2024, self.inn) else 'да'
-        self.cs2025 = 'нет' if look_for_complex_services(PATH_TO_CS2025, self.inn) else 'да'
+        self.cs2024 = 'да' if had_complex_services(PATH_TO_CS_1Y, self.inn) else 'нет'
+        self.cs2025 = 'да' if had_complex_services(PATH_TO_CS_2Y, self.inn) else 'нет'
         self.reg_apart = 'да' if pdf_address_checker(data.get('АдресРФ', '')) else 'нет'
         self.debt = 'да' if data.get('totalarrearsum', 0) > 50000 else 'нет'
         self.fz = 'да' if data.get('invalid', 0) else 'нет'
+        self.okved = data.get('КодОКВЭД', '')
         self.score = 0
         self.cp = ''
+        self.date = ''
 
     def add_score(self, score, cp):
         self.score = score
@@ -50,6 +55,6 @@ class UL():
         return [
             self.inn, self.ogrn, self.name, self.regioncode,
             self.category, self.cs2024, self.cs2025, self.reg_apart, 
-            self.debt, self.fz, self.score, self.cp, self.date
+            self.debt, self.fz, self.okved, self.score, self.cp, self.date
         ]
     

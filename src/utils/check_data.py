@@ -1,4 +1,5 @@
 import re
+import pandas as pd
 
 okved_codes = [
     "08.11.1", "08.91", "08.93", "08.99.2", "08.99.21", 
@@ -33,9 +34,9 @@ def okved_parser(reader):
         _tmp = re.findall(r'(?<!\d)(?:\d{2}(?:\.\d{1,2}){1,3})(?=\session|$|[^\d.])', page.extract_text())
         for x in _tmp:
             res.append(x)
-    return okved_codes_scan(res)
+    return res
 
-def okved_codes_scan(codes:list):
+def okved_codes_scan(reader):
     '''
     проверка на подакцизную деятельность
     args:
@@ -44,10 +45,10 @@ def okved_codes_scan(codes:list):
         True - проверка пройдена
         False - найдена подакцизная деятельность
     '''
-    # print(codes)
+    codes = okved_parser(reader)
     for code in codes:
         if code[:2] == '05' or code[:2] == '06' or code[:2] == '07' or code in okved_codes:
-            return False
+            return code
     return True
 
 def pdf_address_checker(address:str):
@@ -55,24 +56,30 @@ def pdf_address_checker(address:str):
         return True
     return False
 
-def look_for_complex_services(path_to_csv:str, inn:str):
+def had_complex_services(path_to_xlsx:str, inn:str):
     '''
         поиск совпадений по ИНН в csv-файлах\n
         args:
             путь к файлу
             ИНН
         return:
-            False - есть совпадение
-            True - совпадений нет
+            True - есть совпадение
+            False - совпадений нет
     '''
-    with open(path_to_csv, 'r', encoding='utf_8_sig') as csvfile:
-        if any(map(lambda x: x.rstrip().find(str(inn)) != -1, csvfile)):
-            return False
-    return True
+    xlsx = pd.read_excel(path_to_xlsx)
+    for row in xlsx.values:
+        if inn in map(str, row):
+            return True
+    return False
+    # with open(path_to_xlsx, 'r', encoding='utf_8_sig') as xlsxfile:
+    #     if any(map(lambda x: x.rstrip().find(str(inn)) != -1, xlsxfile)):
+    #         return False
+    # return True
 
 def eligibilityCheck(c, pdf):
     result = False
     reason = ''
+    okved_code = okved_codes_scan(pdf)
     if c.category == 'не субъект МСП':
         reason = 'не субъект МСП'        
     elif c.regioncode != '74':
@@ -81,8 +88,6 @@ def eligibilityCheck(c, pdf):
         reason = 'получатель КУ прошлых двух лет'
     elif c.state != 'действующая организация':
         reason = 'недействующая организация'
-    elif not okved_parser(pdf):
-        reason = 'подакциз'
     elif c.url == '':
         reason = 'нет на мсп'
     else:
