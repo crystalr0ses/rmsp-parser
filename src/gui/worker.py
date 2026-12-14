@@ -5,15 +5,16 @@ class Worker(QObject):
     message = pyqtSignal(str)
     progress = pyqtSignal(int)
 
-    def __init__(self, controller, mode, value):
+    def __init__(self, controller, mode, value, scoring):
         super().__init__()
         self.controller = controller
         self.mode = mode
         self.value = value
+        self.scoring = scoring
 
     def run(self):
         try:
-            result = self.controller.process(self.mode, self.value, self.progress)
+            result = self.controller.process(self.mode, self.value, self.progress, self.scoring)
             self.message.emit(result)
         except Exception as e:
             self.message.emit(f"Ошибка: {e}")

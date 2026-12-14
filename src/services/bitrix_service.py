@@ -14,6 +14,12 @@ from src.services.egrul_service import get_egrul_pdf
 
 ff_options = webdriver.FirefoxOptions()
 ff_options.add_argument('-headless')
+ff_options.set_preference("app.update.auto", False)
+ff_options.set_preference("app.update.enabled", False)
+ff_options.set_preference("extensions.update.autoUpdateDefault", False)
+ff_options.set_preference("browser.search.update", False)
+ff_options.set_preference("browser.shell.checkDefaultBrowser", False)
+ff_options.set_preference("app.update.service.enabled", False)
 
 class BXClient:
     def __init__(self):
@@ -57,7 +63,7 @@ class BXClient:
             search_input.send_keys(Keys.ENTER)
             
             wait.until(lambda d: d.find_element(By.ID, 'company_list_table').get_attribute('class') != 'main-grid-table main-grid-table-fade')
-            rows = driver.find_elements(By.XPATH, '/html/body/table/tbody/tr[2]/td/table/tbody/tr[1]/td[2]/table/tbody/tr[2]/td/div/div[2]/div/div[2]/div[3]/div/form/div[2]/div[1]/div[6]/table/tbody/tr')
+            rows = driver.find_elements(By.XPATH, '/html/body/table/tbody/tr[2]/td/table/tbody/tr[1]/td[2]/table/tbody/tr[2]/td/div/div[2]/div/div[2]/div[4]/div/form/div[2]/div[1]/div[6]/table/tbody/tr')
 
             for i in range(1, len(rows)):
                 values = rows[i].text.split('\n')

@@ -1,6 +1,7 @@
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QRadioButton,
-    QLineEdit, QPushButton, QMessageBox, QProgressBar, QFileDialog
+    QLineEdit, QPushButton, QMessageBox, QProgressBar, QFileDialog,
+    QCheckBox
 )
 from PyQt6.QtCore import QThread
 from src.gui.worker import Worker
@@ -38,12 +39,14 @@ class MainWindow(QMainWindow):
         self.input_many.setEnabled(self.config.get("last_mode") == "batch")
         self.btn_file_select.setEnabled(self.config.get("last_mode") == "batch")
 
+        self.checkbox = QCheckBox('считать скоринг')
+
         self.button = QPushButton("получить данные")
         self.progress = QProgressBar()
         self.progress.setVisible(False)
 
         layout = QVBoxLayout()
-        for w in [self.radio_one, self.input_one, self.radio_many, self.input_many, self.btn_file_select, self.button, self.progress]:
+        for w in [self.radio_one, self.input_one, self.radio_many, self.input_many, self.btn_file_select, self.checkbox, self.button, self.progress]:
             layout.addWidget(w)
 
         container = QWidget()
@@ -83,12 +86,14 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Ошибка", "Введите данные")
             return
 
+        scoring = self.checkbox.isChecked()
+
         self.progress.setValue(0)
         self.progress.setVisible(True)
         self.button.setEnabled(False)
 
         self.thread = QThread()
-        self.worker = Worker(self.controller, mode, value)
+        self.worker = Worker(self.controller, mode, value, scoring)
         self.worker.moveToThread(self.thread)
 
         self.thread.started.connect(self.worker.run)
